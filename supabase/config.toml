@@ -1,0 +1,7 @@
+project_id = "at-a-glance"
+
+[functions.glance-context]
+verify_jwt = true
+
+[functions.glance-chat]
+verify_jwt = true
