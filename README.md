@@ -7,25 +7,27 @@ Mobile-first HTML/CSS/JavaScript interface with Supabase magic-link sign-in, fiv
 
 - `index.html` and `app.js`: frontend reconstructed from the original prototype and pilot implementation.
 - `supabase/functions/`: candidate source for `glance-context` and `glance-chat`. Supabase deployment is separate.
-- `supabase/migrations/`: database schema, RLS and AI request limits. Existing remote migrations have already been applied; do not run them again manually.
+- `supabase/migrations/`: database schema, RLS and AI request limits. The four baseline migrations are live. The two RC2 migrations are for isolated testing only.
 - `vercel.json`: static hosting response headers.
 
 ## Deployment checklist
 
 1. Use https://at-a-glance-gamma.vercel.app/ for the pilot. Confirm the Supabase Site URL and allowlist include the correct callback. Use an explicitly allowed preview URL for QA.
 2. Request and open a magic link in the same browser profile (PKCE). Check reload, sign-out, sign-in and dashboard persistence with synthetic data. Verify a second account cannot see the first account’s data.
-3. Run the offline checks below and deploy glance-chat separately to a test environment. Merging the frontend does not deploy Supabase functions.
+3. Run the offline checks below and verify both functions separately against an isolated backend. Merging the frontend does not deploy Supabase functions.
 4. Verify quota, duplicate requests, privacy settings and cross-account isolation before inviting testers. Keep billing disabled.
 
 ## Free-only pilot
 
-This version has no Gateway route. Keep GLANCE_AI_ENABLED=false, GLANCE_OPENROUTER_ENABLED=false and GLANCE_GATEWAY_ENABLED=false during setup. Set GLANCE_AI_PROVIDER=openrouter and configure OPENROUTER_API_KEY privately in Supabase Edge Function secrets. Set OPENROUTER_MODEL to a specific approved :free model supporting JSON, zero pricing, no collection and zero retention. Verify availability before use. The previous free model may no longer be listed. Automatic routing is disabled in the pilot.
+This version has no Gateway route. Keep GLANCE_AI_ENABLED=false, GLANCE_OPENROUTER_ENABLED=false and GLANCE_GATEWAY_ENABLED=false during setup. Set GLANCE_AI_PROVIDER=openrouter and configure OPENROUTER_API_KEY privately in Supabase Edge Function secrets. Set OPENROUTER_MODEL to `openai/gpt-oss-20b:free` only. Its public endpoint list was empty during RC2 verification. Do not enable inference without a verified compatible free endpoint. Automatic routing is disabled in the pilot.
 
-See [RC1 verification](docs/RC1.md) for pinned source checks and deployment boundaries. Run with Deno 2.9.9 from the repository root:
+See [RC2 verification](docs/RC2.md) for results and limits. The historical [RC1 checks](docs/RC1.md) apply only to RC1. Run with Deno 2.9.9 from the repository root:
 
 ```sh
 deno cache --frozen --lock=deno.lock supabase/tests/*.ts supabase/functions/*/index.ts scripts/openrouter-smoke.ts
-sh scripts/check-rc1.sh
+node --check app.js
+deno check --cached-only --frozen --lock=deno.lock supabase/functions/*/index.ts scripts/openrouter-smoke.ts
+deno test --cached-only --frozen --lock=deno.lock supabase/tests
 ```
 
 Only after authorization, with the key and model supplied securely, test synthetic data:

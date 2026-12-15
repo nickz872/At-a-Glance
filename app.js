@@ -32,7 +32,12 @@ async function invoke(name, body = {}) {
     if (!signal.aborted) signed(null);
     modal("Session expired", "Please request a new sign-in link.");
   }
-  if (!res.ok) throw Error(result.error || "Service unavailable. Please retry.");
+  if (!res.ok) {
+    // A transport failure is ambiguous. Keep its ID for safe replay.
+    // A definitive rejection lets the user explicitly start another attempt.
+    if (!signal.aborted && name === "glance-chat" && typeof result.error === "string") retry = null;
+    throw Error(result.error || "Service unavailable. Please retry.");
+  }
   return result;
 }
 
@@ -79,7 +84,39 @@ $("#preview").replaceChildren(...["One practical next step","What needs attentio
 $("#closeModal").onclick=()=>$("#modal").close();$$("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));$("#backLogin").onclick=()=>screen("login");
 $("#loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return modal("Connection unavailable","Reload and try again.");const button=e.target.querySelector("button");button.disabled=true;const initial=epoch;try{const email=$("#email").value.trim();const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+"/"}});if(initial!==epoch)return;if(error)throw error;$("#sentEmail").textContent=email;screen("sent")}catch(err){modal("Could not request sign-in link",err.message)}finally{button.disabled=false}};
 $("#prompt").oninput=()=>$("#send").disabled=busy||!$("#prompt").value.trim();
-$("#compose").onsubmit=async e=>{e.preventDefault();const prompt=$("#prompt").value.trim();if(!prompt||busy||!session)return;const currentEpoch=epoch;busy=true;$("#send").disabled=true;$("#chatState").textContent="Thinking…";if(!retry||retry.prompt!==prompt)retry={prompt,client_request_id:crypto.randomUUID()};try{const result=await invoke("glance-chat",retry);if(currentEpoch!==epoch)return;retry=null;$("#prompt").value="";await load();if(currentEpoch!==epoch)return;if(state.revision<result.revision){state.displays=result.displays;state.revision=result.revision;state.interactions.push({prompt,reply:result.reply});render()}}catch(err){if(currentEpoch===epoch){$("#chatState").textContent="Not saved";modal("Unable to send",err.message)}}finally{if(currentEpoch===epoch){busy=false;$("#send").disabled=!$("#prompt").value.trim()}}};
+$("#compose").onsubmit = async event => {
+  event.preventDefault();
+  const prompt = $("#prompt").value.trim();
+  if (!prompt || busy || !session) return;
+  const current = epoch;
+  busy = true;
+  $("#send").disabled = true;
+  $("#chatState").textContent = "Thinking…";
+  if (!retry || retry.prompt !== prompt) retry = {prompt, client_request_id: crypto.randomUUID()};
+  try {
+    const result = await invoke("glance-chat", retry);
+    if (current !== epoch) return;
+    retry = null;
+    if ($("#prompt").value.trim() === prompt) $("#prompt").value = "";
+    await load();
+    if (current !== epoch) return;
+    if (state.revision < result.revision) {
+      state.displays = result.displays;
+      state.revision = result.revision;
+      state.interactions.push({prompt, reply:result.reply});
+      render();
+    }
+  } catch (err) {
+    if (current !== epoch) return;
+    $("#chatState").textContent = "Not saved";
+    modal("Unable to send", err.message);
+  } finally {
+    if (current === epoch) {
+      busy = false;
+      $("#send").disabled = !$("#prompt").value.trim();
+    }
+  }
+};
 $("#signout").onclick = async () => {
   const button = $("#signout");
   button.disabled = true;
