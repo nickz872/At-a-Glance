@@ -14,7 +14,7 @@ Deno.serve(async(req)=>{
  if(!base||!anon||!service)return json({error:"Backend not configured"},503);
  const ar=await fetch(base+"/auth/v1/user",{headers:{apikey:anon,Authorization:token}});
  if(!ar.ok)return json({error:"Sign in required"},401);
- const u=await ar.json();if(!uuid.test(u.id)||u.is_anonymous)return json({error:"Sign in required"},401);
+ const u=await ar.json();if(!uuid.test(u.id)||u.is_anonymous||!u.email_confirmed_at)return json({error:"Sign in required"},401);
  const raw=await req.text();if(raw.length>4000)return json({error:"Request too large"},413);
  let body;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400)}
  const prompt=typeof body.prompt==="string"?body.prompt.trim():"",id=body.client_request_id;

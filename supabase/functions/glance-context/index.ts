@@ -12,7 +12,7 @@ Deno.serve(async(req)=>{
  const userRes=await fetch(url+"/auth/v1/user",{headers});
  if(!userRes.ok)return json({error:"Sign in required"},401);
  const user=await userRes.json();
- if(typeof user.id!=="string")return json({error:"Sign in required"},401);
+ if(typeof user.id!=="string"||user.is_anonymous||!user.email_confirmed_at)return json({error:"Sign in required"},401);
  async function select(table:string,query:string){
   const r=await fetch(url+"/rest/v1/"+table+"?"+query+"&user_id=eq."+encodeURIComponent(user.id),{headers});
   if(!r.ok)throw Error("Context unavailable");
