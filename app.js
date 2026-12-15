@@ -91,7 +91,25 @@ async function load(){const e=epoch;try{const data=await invoke("glance-context"
 async function signed(s){if(!s){closeArticle();articleCache.clear();articlePending.clear();epoch++;session=null;state=empty();retry=null;busy=false;$("#prompt").value="";render();screen("login");return}if(session?.user.id===s.user.id){session=s;return}closeArticle();articleCache.clear();articlePending.clear();epoch++;session=s;state=empty();retry=null;busy=false;$("#prompt").value="";$("#send").disabled=true;render();screen("app");await load()}
 $("#preview").replaceChildren(...sampleGuides.map((sample,i)=>{const el=tile({text:sample.label,priority:sample.priority,matter_id:"sample-"+i},i);el.onclick=()=>openSample(i,el);el.setAttribute("aria-label",adviceRoles[i].name+". "+sample.label+". Read sample guide");return el}));
 $("#closeModal").onclick=()=>$("#modal").close();$$("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));$("#backLogin").onclick=()=>screen("login");
-$("#loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return modal("Connection unavailable","Reload and try again.");const button=e.target.querySelector("button");button.disabled=true;try{const email=$("#email").value.trim();const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+"/"}});if(error)throw error;$("#sentEmail").textContent=email;screen("sent")}catch(err){modal("Could not request sign-in link",err.message)}finally{button.disabled=false}};
+$("#loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return modal("Connection unavailable","Reload and try again.");if(accessBusy)return;accessBusy=true;const controls=[...$("[data-provider]"),$("#emailAccess")];controls.forEach(b=>b.disabled=true);try{const email=$("#email").value.trim();const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+"/"}});if(error)throw error;$("#sentEmail").textContent=email;screen("sent")}catch(err){modal("Could not send magical link","Check your email address and try again. If the problem continues, email access may need configuration.")}finally{accessBusy=false;controls.forEach(b=>b.disabled=false)}};
+// OAuth is initiated only for supported providers; Supabase handles PKCE and callback validation.
+let accessBusy=false;
+for(const button of $("[data-provider]")){
+ button.onclick=async()=>{
+  const provider=button.dataset.provider;
+  if(!["google","github"].includes(provider)||accessBusy)return;
+  if(!client)return modal("Connection unavailable","Reload and try again.");
+  accessBusy=true;const controls=[...$("[data-provider]"),$("#emailAccess")];controls.forEach(b=>b.disabled=true);
+  try{
+   const {data,error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:location.origin+"/"}});
+   if(error||!data?.url)throw Error("OAuth unavailable");
+  }catch{
+   modal("Sign-in unavailable",(provider==="google"?"Google":"GitHub")+" access may need to be enabled in Supabase. You can still use a magical email link.");
+  }finally{accessBusy=false;controls.forEach(b=>b.disabled=false)}
+ };
+}
+$("#chatgptAccess").onclick=()=>modal("ChatGPT access","Coming soon. This requires an approved OpenAI sign-in integration; no credentials are collected here.");
+// Magical Code deliberately has no authentication handler yet.
 $("#prompt").oninput=()=>$("#send").disabled=busy||!$("#prompt").value.trim();
 $("#compose").onsubmit=async e=>{e.preventDefault();const prompt=$("#prompt").value.trim();if(!prompt||busy||!session)return;const currentEpoch=epoch;busy=true;$("#send").disabled=true;$("#chatState").textContent="Thinking…";if(!retry||retry.prompt!==prompt)retry={prompt,client_request_id:crypto.randomUUID()};try{const result=await invoke("glance-chat-actions",retry);if(currentEpoch!==epoch)return;retry=null;$("#prompt").value="";await load();if(currentEpoch!==epoch)return;if(state.revision<result.revision){state.displays=result.displays;state.revision=result.revision;state.interactions.push({prompt,reply:result.reply});render()}}catch(err){if(currentEpoch===epoch){$("#chatState").textContent="Not saved";modal("Unable to send",err.message)}}finally{if(currentEpoch===epoch){busy=false;$("#send").disabled=!$("#prompt").value.trim()}}};
 $("#signout").onclick=async()=>{if(busy)return;try{const {error}=await client.auth.signOut();if(error)throw error;await signed(null)}catch(err){modal("Unable to sign out",err.message)}};
