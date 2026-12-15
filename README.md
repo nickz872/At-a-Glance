@@ -52,3 +52,7 @@ Fixed positions 01 Understand, 02 Prioritize, 03 Explore, 04 Act, 05 Anticipate.
 ### Action before exhaustive understanding
 
 When a safe, practical next step is already clear, the conversational reply leads with it. The five roles remain fixed and independent, not prerequisites. Prioritize/Act guides put their actionable steps at the top; any genuinely urgent guide does the same. The red indicator flags genuine urgency without changing the role order. No model requests were made during implementation.
+
+### Unified access page
+
+Email uses one passwordless signup/login flow (`signInWithOtp`, `shouldCreateUser:true`, exact current-origin redirect, existing PKCE session handling). Google and GitHub buttons call Supabase `signInWithOAuth` and require their providers to be enabled with real client credentials in Auth settings. Set both providers' OAuth callback URL to https://xqjahsrynpcibncedsfw.supabase.co/auth/v1/callback and authorize the exact frontend URL in Supabase Auth URL Configuration. ChatGPT is a clearly labeled coming-soon control: OpenAI website sign-in requires approved partner access and a separate OIDC integration. Magical Code is UI-only. No credentials or provider settings were changed. All five access controls use the existing glossy tile style; sample guides remain available in a collapsible section. Live auth testing required before production promotion.
