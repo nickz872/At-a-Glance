@@ -32,3 +32,7 @@ deno run --allow-env=OPENROUTER_API_KEY,OPENROUTER_MODEL --allow-net=openrouter.
 ```
 
 Mocked SDK tests: `deno test --allow-env supabase/tests/openrouter_test.ts`. No real key or network requests are needed for mocked tests. Free inference is rate limited; strict privacy routing may eliminate all free endpoints. Keep keys out of source and logs.
+
+## Action guide preview
+
+Five priorities are now glossy action buttons opening a first-party, browser-like reading overlay. Articles are generated on demand for an owned, active dashboard matter by `glance-article`, with the same provider/quotas as chat. The guide is separate from conversational advice, cannot change priorities, contains no external HTML or fabricated citations, and is cached only in the signed-in browser session. Reopening the same matter/revision reuses the guide. Swipe up on either grip or tap X to dismiss. No external iframe. If unavailable, the overlay displays the existing saved next action. Set `GLANCE_ARTICLES_ENABLED=true` only after provider and privacy approval; default is disabled. Each new generation counts toward the existing 10/user/day and 30/global/day limits. This branch is a preview; live AI and browser-device testing remain pending.
