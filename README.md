@@ -21,11 +21,12 @@ Mobile-first HTML/CSS/JavaScript interface with Supabase magic-link sign-in, fiv
 
 This version has no Gateway route. Keep GLANCE_AI_ENABLED=false, GLANCE_OPENROUTER_ENABLED=false and GLANCE_GATEWAY_ENABLED=false during setup. Set GLANCE_AI_PROVIDER=openrouter and configure OPENROUTER_API_KEY privately in Supabase Edge Function secrets. Set OPENROUTER_MODEL to `openai/gpt-oss-20b:free` only. Its public endpoint list was empty during RC2 verification. Do not enable inference without a verified compatible free endpoint. Automatic routing is disabled in the pilot.
 
-See [RC2 verification](docs/RC2.md) for results and limits. The historical [RC1 checks](docs/RC1.md) apply only to RC1. Run with Deno 2.9.9 from the repository root:
+See [RC3 release gates](docs/RC3.md) and [RC2 verification](docs/RC2.md) for results and limits. The historical [RC1 checks](docs/RC1.md) apply only to RC1. Run with Deno 2.9.9 from the repository root:
 
 ```sh
 deno cache --frozen --lock=deno.lock supabase/tests/*.ts supabase/functions/*/index.ts scripts/openrouter-smoke.ts
 node --check app.js
+node scripts/check-release.mjs
 deno check --cached-only --frozen --lock=deno.lock supabase/functions/*/index.ts scripts/openrouter-smoke.ts
 deno test --cached-only --frozen --lock=deno.lock supabase/tests
 ```

@@ -1,15 +1,7 @@
 // OpenRouter's OpenAI-compatible API, server-side only.
 import OpenAI from "npm:openai@6.16.0";
-export const PILOT_MODEL = "openai/gpt-oss-20b:free";
-export function pilotConfig(read: (name: string) => string | undefined) {
-  if (read("GLANCE_AI_PROVIDER") !== "openrouter" ||
-      read("GLANCE_AI_ENABLED") !== "true" ||
-      read("GLANCE_OPENROUTER_ENABLED") !== "true") return null;
-  const model = read("OPENROUTER_MODEL");
-  const key = read("OPENROUTER_API_KEY")?.trim();
-  if (!key || model !== PILOT_MODEL) return null;
-  return {key, model};
-}
+import { PILOT_MODEL } from "../_shared/pilot.ts";
+export { PILOT_MODEL, pilotConfig } from "../_shared/pilot.ts";
 export class RouterError extends Error {
   constructor(public status:number, message:string) { super(message); this.name="RouterError"; }
 }

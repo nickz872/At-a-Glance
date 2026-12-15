@@ -1,3 +1,4 @@
+import { pilotConfig } from "../_shared/pilot.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Cache-Control":"no-store"};
 function json(data:unknown,status=200){return new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}})}
 Deno.serve(async(req)=>{
@@ -31,7 +32,7 @@ Deno.serve(async(req)=>{
  const after=await select("glance_profiles","select=dashboard_revision");
  if((after[0]?.dashboard_revision??0)!==revision)continue;
  const displays=Array.from({length:5},(_,i)=>{const d=slots.find((s:any)=>s.position===i+1);return {position:i+1,matter_id:d?.matter_id??null,text:d?.display_text??"—",priority:d?.glance_matters?.is_urgent===true}});
- return json({revision,timezone:profiles[0]?.timezone??"UTC",displays,matters,interactions:interactions.reverse(),subscription:billing[0]??{status:"none",current_period_end:null,cancel_at_period_end:false}});
+ return json({revision,ai_configured:!!pilotConfig(k=>Deno.env.get(k)),timezone:profiles[0]?.timezone??"UTC",displays,matters,interactions:interactions.reverse(),subscription:billing[0]??{status:"none",current_period_end:null,cancel_at_period_end:false}});
  }
  return json({error:"Dashboard changed; refresh and retry"},409);
  }catch{return json({error:"Unable to load your dashboard"},503)}

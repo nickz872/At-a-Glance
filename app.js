@@ -9,10 +9,17 @@ const empty=()=>({displays:Array.from({length:5},(_,i)=>({position:i+1,text:"—
 let state=empty();
 function screen(s){for(const k of ["login","sent","app"])$("#"+k).hidden=k!==s;if(s==="app")tab("home")}
 function tab(t){for(const k of ["home","account"])$("#"+k).hidden=k!==t;$$("[data-tab]").forEach(b=>b.dataset.tab===t?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"))}
-function modal(title,description){const c=$("#modalContent");c.replaceChildren();const h=document.createElement("h2"),p=document.createElement("p");h.textContent=title;p.textContent=description;c.append(h,p);if(!$("#modal").open)$("#modal").showModal()}
-function tile(d,i,preview=false){const el=document.createElement(preview?"div":"button");el.className="tile"+(d?.priority?" urgent":"")+(!d?.matter_id&&!preview?" empty":"");if(!preview){el.type="button";el.disabled=!d?.matter_id;el.onclick=()=>{const m=state.matters.find(x=>x.id===d.matter_id);if(m)modal(m.title,[m.next_action,m.is_urgent?m.urgency_reason:"","To update this matter, tell the assistant what changed."].filter(Boolean).join("\n\n"))}}const n=document.createElement("span"),l=document.createElement("span"),dot=document.createElement("span");n.className="num";n.textContent=String(i+1).padStart(2,"0");l.className="label";l.textContent=d?.text||"—";dot.className="dot";el.append(n,l,dot);return el}
+function modal(title,description){const c=$("#modalContent");c.replaceChildren();const h=document.createElement("h2"),p=document.createElement("p");h.id="modalTitle";h.textContent=title;p.textContent=description;c.append(h,p);if(!$("#modal").open)$("#modal").showModal()}
+function tile(d,i,preview=false){const el=document.createElement(preview?"div":"button");el.className="tile"+(d?.priority?" urgent":"")+(!d?.matter_id&&!preview?" empty":"");if(!preview){el.type="button";el.disabled=!d?.matter_id;el.onclick=()=>{const m=state.matters.find(x=>x.id===d.matter_id);if(m)modal(m.title,[m.next_action,m.is_urgent?m.urgency_reason:"","To update this matter, tell the assistant what changed."].filter(Boolean).join("\n\n"))}}const n=document.createElement("span"),l=document.createElement("span"),dot=document.createElement("span");n.className="num";n.textContent=String(i+1).padStart(2,"0");l.className="label";l.textContent=d?.text||"—";dot.className="dot";dot.setAttribute("aria-hidden","true");if(d?.priority){dot.textContent="!";el.setAttribute("aria-label",n.textContent+" "+l.textContent+", urgent")}el.append(n,l,dot);return el}
 function msg(role,text){const p=document.createElement("p");p.className="msg "+role;p.textContent=text;$("#chatLog").append(p);$("#chatLog").scrollTop=$("#chatLog").scrollHeight}
-function render(){ $("#board").replaceChildren(...Array.from({length:5},(_,i)=>tile(state.displays[i],i)));$("#chatLog").replaceChildren();if(!state.interactions.length)msg("assistant",welcome);for(const x of state.interactions){msg("user",x.prompt);msg("assistant",x.reply)}$("#accountEmail").textContent=session?.user?.email||"Your account";$("#matterCount").textContent=state.matters.length;$("#boardState").textContent="01–05 · In order";const ml=$("#matterList");ml.replaceChildren();for(const m of state.matters){const b=document.createElement("button"),a=document.createElement("span"),s=document.createElement("small");b.className="matter-link";a.textContent=m.title;s.textContent=m.status;b.append(a,s);b.onclick=()=>modal(m.title,m.next_action||"No next action recorded.");ml.append(b)}if(!state.matters.length)ml.textContent="No matters yet.";$("#account .panel .tag").textContent=state.subscription.status==="none"?"Pilot access":state.subscription.status;}
+function updateComposer() {
+  // Older backend versions omit this flag. Keep those sessions read-only.
+  const enabled = state.ai_configured === true;
+  $("#prompt").disabled = !enabled;
+  $("#prompt").placeholder = enabled ? "Tell me what's happening…" : "AI paused";
+  $("#send").disabled = !enabled || busy || !$("#prompt").value.trim();
+}
+function render(){updateComposer(); $("#board").replaceChildren(...Array.from({length:5},(_,i)=>tile(state.displays[i],i)));$("#chatLog").replaceChildren();if(!state.interactions.length)msg("assistant",state.ai_configured===true?welcome:"AI is paused. You can still review your saved priorities.");for(const x of state.interactions){msg("user",x.prompt);msg("assistant",x.reply)}$("#accountEmail").textContent=session?.user?.email||"Your account";$("#matterCount").textContent=state.matters.length;$("#boardState").textContent="01–05 · In order";const ml=$("#matterList");ml.replaceChildren();for(const m of state.matters){const b=document.createElement("button"),a=document.createElement("span"),s=document.createElement("small");b.className="matter-link";a.textContent=m.title;s.textContent=m.status;b.append(a,s);b.onclick=()=>modal(m.title,m.next_action||"No next action recorded.");ml.append(b)}if(!state.matters.length)ml.textContent="No matters yet.";$("#account .panel .tag").textContent=state.subscription.status==="none"?"Pilot access":state.subscription.status;}
 let pending = new AbortController();
 
 async function invoke(name, body = {}) {
@@ -48,7 +55,7 @@ async function load() {
     if (current !== epoch) return;
     state = data;
     render();
-    $("#chatState").textContent = "Priorities up to date";
+    $("#chatState").textContent = data.ai_configured === true ? "Priorities up to date" : "View only";
   } catch (err) {
     if (current !== epoch) return;
     $("#chatState").textContent = "Unable to sync";
@@ -83,11 +90,11 @@ function signed(next) {
 $("#preview").replaceChildren(...["One practical next step","What needs attention","Room to think"].map((text,i)=>tile({text,priority:i===0},i,true)));
 $("#closeModal").onclick=()=>$("#modal").close();$$("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));$("#backLogin").onclick=()=>screen("login");
 $("#loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return modal("Connection unavailable","Reload and try again.");const button=e.target.querySelector("button");button.disabled=true;const initial=epoch;try{const email=$("#email").value.trim();const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+"/"}});if(initial!==epoch)return;if(error)throw error;$("#sentEmail").textContent=email;screen("sent")}catch(err){modal("Could not request sign-in link",err.message)}finally{button.disabled=false}};
-$("#prompt").oninput=()=>$("#send").disabled=busy||!$("#prompt").value.trim();
+$("#prompt").oninput = updateComposer;
 $("#compose").onsubmit = async event => {
   event.preventDefault();
   const prompt = $("#prompt").value.trim();
-  if (!prompt || busy || !session) return;
+  if (!prompt || busy || !session || state.ai_configured !== true) return;
   const current = epoch;
   busy = true;
   $("#send").disabled = true;
@@ -113,7 +120,7 @@ $("#compose").onsubmit = async event => {
   } finally {
     if (current === epoch) {
       busy = false;
-      $("#send").disabled = !$("#prompt").value.trim();
+      updateComposer();
     }
   }
 };
