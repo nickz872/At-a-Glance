@@ -16,7 +16,21 @@ const articleSheet=$("#articleSheet"),articleCache=new Map(),articlePending=new 
 let articleTrigger=null,articleSerial=0,oldOverflow="";
 function addReader(tag,value,cls){const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;$("#readerContent").append(el);return el}
 function readerHeader(title,kicker){$("#readerContent").replaceChildren();addReader("p",kicker,"reader-kicker");addReader("h2",title).id="readerTitle"}
-function renderArticle(data,sample=false){readerHeader(data.title,sample?"Sample · "+(data.role||"Advice guide"): (data.role||"Advice")+" · AI-written guide");addReader("p",data.introduction);for(const section of data.sections){addReader("h3",section.heading);addReader("p",section.body)}addReader("h3","Your next steps");const list=document.createElement("ol");for(const step of data.steps){const li=document.createElement("li");li.textContent=step;list.append(li)}$("#readerContent").append(list);addReader("p",sample?"Illustrative sample. No account data or AI request was used.":"Personalized AI guidance, not a researched web article. Verify important details with appropriate sources.","reader-note");$("#readerContent").scrollTop=0}
+function renderArticle(data,sample=false){
+ readerHeader(data.title,sample?"Sample · "+(data.role||"Advice guide"):(data.role||"Advice")+" · AI-written guide");
+ const actionFirst=data.role==="Act"||data.role==="Prioritize"||data.urgent===true;
+ function addSteps(){
+  addReader("h3",actionFirst?"Start here":"Your next steps");
+  const list=document.createElement("ol");
+  for(const step of data.steps){const li=document.createElement("li");li.textContent=step;list.append(li)}
+  $("#readerContent").append(list);
+ }
+ if(actionFirst)addSteps();
+ addReader("p",data.introduction);
+ for(const section of data.sections){addReader("h3",section.heading);addReader("p",section.body)}
+ if(!actionFirst)addSteps();
+ addReader("p",sample?"Illustrative sample. No account data or AI request was used.":"Personalized AI guidance, not a researched web article. Verify important details with appropriate sources.","reader-note");$("#readerContent").scrollTop=0
+}
 async function openArticle(d,trigger){
  if(!session||articleSheet.open)return;
  const role=adviceRoles[Number(d.position)-1];if(!role)return;
@@ -35,7 +49,7 @@ async function openArticle(d,trigger){
     if(!pending){pending=invoke("glance-article",{matter_id:m.id,position:d.position}).then(value=>{if(accountEpoch===epoch){articleCache.set(cacheKey,value);if(articleCache.size>20)articleCache.delete(articleCache.keys().next().value)}return value}).finally(()=>articlePending.delete(cacheKey));articlePending.set(cacheKey,pending)}
     data=await pending;
   }
-  if(active())renderArticle({...data,role:role.name});
+  if(active())renderArticle({...data,role:role.name,urgent:d.priority===true});
  }catch(err){if(active()){readerHeader(d.text||m.title,role.name+" · saved next action");addReader("p",m.next_action||"Ask the assistant for your next step.");addReader("p",err.message,"reader-note");const b=addReader("button","Try again","secondary");b.onclick=()=>{closeArticle();setTimeout(()=>{if(accountEpoch===epoch&&trigger.isConnected)openArticle(d,trigger)},0)}}}
 }
 function cleanupArticle(){articleSerial++;articleSheet.style.transform="";$("#readerContent").replaceChildren();document.body.style.overflow=oldOverflow;if(articleTrigger?.isConnected)articleTrigger.focus({preventScroll:true});articleTrigger=null}
