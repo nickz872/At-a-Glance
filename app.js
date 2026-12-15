@@ -15,12 +15,12 @@ const articleSheet=$("#articleSheet"),articleCache=new Map(),articlePending=new 
 let articleTrigger=null,articleSerial=0,oldOverflow="";
 function addReader(tag,value,cls){const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;$("#readerContent").append(el);return el}
 function readerHeader(title,kicker){$("#readerContent").replaceChildren();addReader("p",kicker,"reader-kicker");addReader("h2",title).id="readerTitle"}
-function renderArticle(data){readerHeader(data.title,"AI-written action guide");addReader("p",data.introduction);for(const section of data.sections){addReader("h3",section.heading);addReader("p",section.body)}addReader("h3","Your next steps");const list=document.createElement("ol");for(const step of data.steps){const li=document.createElement("li");li.textContent=step;list.append(li)}$("#readerContent").append(list);addReader("p","Personalized AI guidance, not a researched web article. Verify important details with appropriate sources.","reader-note");$("#readerContent").scrollTop=0}
+function renderArticle(data,sample=false){readerHeader(data.title,sample?"Sample action guide":"AI-written action guide");addReader("p",data.introduction);for(const section of data.sections){addReader("h3",section.heading);addReader("p",section.body)}addReader("h3","Your next steps");const list=document.createElement("ol");for(const step of data.steps){const li=document.createElement("li");li.textContent=step;list.append(li)}$("#readerContent").append(list);addReader("p",sample?"Illustrative sample. No account data or AI request was used.":"Personalized AI guidance, not a researched web article. Verify important details with appropriate sources.","reader-note");$("#readerContent").scrollTop=0}
 async function openArticle(d,trigger){
  if(!session||!d?.matter_id||articleSheet.open)return;
  const m=state.matters.find(x=>x.id===d.matter_id);if(!m)return;
- const ticket=++articleSerial,accountEpoch=epoch,cacheKey=JSON.stringify([session.user.id,state.revision,m.id,m.updated_at]);
- articleTrigger=trigger;oldOverflow=document.body.style.overflow;$("#readerAddress").textContent="at glance / action guide";
+ const ticket=++articleSerial,accountEpoch=epoch,cacheKey=JSON.stringify([session.user.id,m.id,m.updated_at,m.title,m.context,m.next_action,m.is_urgent,m.urgency_reason,m.due_at]);
+ articleTrigger=trigger;oldOverflow=document.body.style.overflow;$("#readerAddress").textContent="at glance / action "+String(d.position??"");
  readerHeader(m.title,"Personalized guide");addReader("p","Preparing your guide…");
  articleSheet.showModal();document.body.style.overflow="hidden";$("#readerClose").focus();
  const active=()=>articleSheet.open&&ticket===articleSerial&&accountEpoch===epoch;
@@ -34,16 +34,27 @@ async function openArticle(d,trigger){
   if(active())renderArticle(data);
  }catch(err){if(active()){readerHeader(m.title,"Saved next action");addReader("p",m.next_action||"Ask the assistant for your next step.");addReader("p",err.message,"reader-note");const b=addReader("button","Try again","secondary");b.onclick=()=>{closeArticle();setTimeout(()=>{if(accountEpoch===epoch&&trigger.isConnected)openArticle(d,trigger)},0)}}}
 }
-function closeArticle(){if(articleSheet.open){articleSerial++;articleSheet.close()}}
-articleSheet.addEventListener("close",()=>{articleSerial++;$("#readerContent").replaceChildren();document.body.style.overflow=oldOverflow;if(articleTrigger?.isConnected)articleTrigger.focus({preventScroll:true});articleTrigger=null});
+function cleanupArticle(){articleSerial++;articleSheet.style.transform="";$("#readerContent").replaceChildren();document.body.style.overflow=oldOverflow;if(articleTrigger?.isConnected)articleTrigger.focus({preventScroll:true});articleTrigger=null}
+function closeArticle(){if(articleSheet.open){articleSheet.close();cleanupArticle()}}
+articleSheet.addEventListener("cancel",e=>{e.preventDefault();closeArticle()});
 $("#readerClose").onclick=closeArticle;
 articleSheet.addEventListener("click",e=>{if(e.target!==articleSheet)return;const r=articleSheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeArticle()});
+function dismissGesture(dy,dx,ms){return dy<0&&Math.abs(dy)>Math.abs(dx)*1.15&&(dy<=-72||(dy<=-28&&-dy/Math.max(1,ms)>=.5))}
 for(const grip of [$("#readerTopGrip"),$("#readerBottomGrip")]){
- let drag=null;
- grip.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button!==0)return;drag={id:e.pointerId,y:e.clientY,t:performance.now()};grip.setPointerCapture(e.pointerId)});
- grip.addEventListener("pointerup",e=>{if(!drag||drag.id!==e.pointerId)return;const dy=e.clientY-drag.y,ms=Math.max(1,performance.now()-drag.t);drag=null;if(dy<=-72||(dy<=-28&&-dy/ms>=.5))closeArticle()});
- grip.addEventListener("pointercancel",()=>{drag=null});grip.addEventListener("click",closeArticle);
+ let drag=null,suppressClick=false;
+ grip.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button!==0)return;suppressClick=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};grip.setPointerCapture(e.pointerId)});
+ grip.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8||Math.abs(e.clientX-drag.x)>8)suppressClick=true;articleSheet.style.transform="translateY("+Math.max(-100,Math.min(0,dy*.6))+"px)"});
+ grip.addEventListener("pointerup",e=>{if(!drag||drag.id!==e.pointerId)return;const dy=e.clientY-drag.y,dx=e.clientX-drag.x,ms=performance.now()-drag.t;drag=null;articleSheet.style.transform="";if(dismissGesture(dy,dx,ms)){suppressClick=true;closeArticle()}});
+ grip.addEventListener("pointercancel",()=>{drag=null;suppressClick=true;articleSheet.style.transform=""});grip.addEventListener("click",e=>{if(!suppressClick||e.detail===0)closeArticle();suppressClick=false});
 }
+$("#sampleGuide").onclick=()=>{
+ if(articleSheet.open)return;
+ articleTrigger=$("#sampleGuide");oldOverflow=document.body.style.overflow;articleSerial++;
+ $("#readerAddress").textContent="at glance / sample guide";
+ renderArticle({title:"Make the most of your job interview",introduction:"An interview is a chance to explain what you can contribute and learn whether the role is right for you.",sections:[{heading:"Prepare tonight",body:"Read the job description and identify three examples of problems you have solved. Practice a short introduction in your own words."},{heading:"Before the interview",body:"Confirm your route and timing, organize your résumé, and prepare a question about the team."}],steps:["Choose three examples of your work.","Confirm transportation and the interview time.","Prepare one question for the interviewer."]},true);
+ articleSheet.showModal();document.body.style.overflow="hidden";$("#readerClose").focus();
+};
+
 function tile(d,i,preview=false){
  const el=document.createElement(preview?"div":"button");el.className="tile"+(d?.priority?" urgent":"")+(!d?.matter_id&&!preview?" empty":"");
  if(!preview){el.type="button";el.disabled=!d?.matter_id;if(d?.matter_id){el.classList.add("action-tile");el.setAttribute("aria-label",(d.text||"Action")+(d.priority?", urgent":"")+". Read action guide");el.onclick=()=>openArticle(d,el)}}
