@@ -20,3 +20,15 @@ Mobile-first HTML/CSS/JavaScript interface with Supabase magic-link sign-in, fiv
 6. Connect this repository to Vercel and verify the Git-based preview before promotion.
 
 Status: development pilot, not production-ready. No live billing. AI remains gated by server-side configuration. No personal conversation records or secret credentials belong in this repository.
+
+## Optional OpenRouter provider (free pilot)
+
+The default remains Vercel AI Gateway. To select OpenRouter, create a key at https://openrouter.ai/keys and add these names in Supabase Edge Function secrets: `OPENROUTER_API_KEY` (private value), `OPENROUTER_MODEL=openai/gpt-oss-20b:free`, `GLANCE_AI_PROVIDER=openrouter`, `GLANCE_OPENROUTER_ENABLED=false`, `GLANCE_AI_ENABLED=false`. Enable both gates only after testing with synthetic information and approving privacy settings. The function uses OpenAI SDK pointed at OpenRouter and requires free-only model slugs, zero maximum provider prices, JSON support, no provider data collection and ZDR; lack of an eligible endpoint returns an error, never falls back to a paid model. Existing quota and atomic commit remain unchanged. To restore Gateway set `GLANCE_AI_PROVIDER=vercel` and use its own activation gate.
+
+Local smoke test (requires Deno and a securely populated OPENROUTER_API_KEY environment variable):
+
+```sh
+deno run --allow-env=OPENROUTER_API_KEY,OPENROUTER_MODEL --allow-net=openrouter.ai scripts/openrouter-smoke.ts
+```
+
+Mocked SDK tests: `deno test --allow-env supabase/tests/openrouter_test.ts`. No real key or network requests are needed for mocked tests. Free inference is rate limited; strict privacy routing may eliminate all free endpoints. Keep keys out of source and logs.
