@@ -6,7 +6,7 @@ Web application to establish priorities for people with lots of problems to solv
 Mobile-first HTML/CSS/JavaScript interface with Supabase magic-link sign-in, five priorities, conversation context and account status.
 
 - `index.html` and `app.js`: frontend reconstructed from the original prototype and pilot implementation.
-- `supabase/functions/`: deployed `glance-context` and `glance-chat` source.
+- `supabase/functions/`: candidate source for `glance-context` and `glance-chat`. Supabase deployment is separate.
 - `supabase/migrations/`: database schema, RLS and AI request limits. Existing remote migrations have already been applied; do not run them again manually.
 - `vercel.json`: static hosting response headers.
 
@@ -21,12 +21,11 @@ Mobile-first HTML/CSS/JavaScript interface with Supabase magic-link sign-in, fiv
 
 This version has no Gateway route. Keep GLANCE_AI_ENABLED=false, GLANCE_OPENROUTER_ENABLED=false and GLANCE_GATEWAY_ENABLED=false during setup. Set GLANCE_AI_PROVIDER=openrouter and configure OPENROUTER_API_KEY privately in Supabase Edge Function secrets. Set OPENROUTER_MODEL to a specific approved :free model supporting JSON, zero pricing, no collection and zero retention. Verify availability before use. The previous free model may no longer be listed. Automatic routing is disabled in the pilot.
 
-Run with Deno 2.9.9 after caching dependencies:
+See [RC1 verification](docs/RC1.md) for pinned source checks and deployment boundaries. Run with Deno 2.9.9 from the repository root:
 
 ```sh
-deno cache supabase/tests/openrouter_test.ts
-deno test --cached-only supabase/tests
-deno check --cached-only supabase/functions/*/index.ts scripts/openrouter-smoke.ts
+deno cache --frozen --lock=deno.lock supabase/tests/*.ts supabase/functions/*/index.ts scripts/openrouter-smoke.ts
+sh scripts/check-rc1.sh
 ```
 
 Only after authorization, with the key and model supplied securely, test synthetic data:
