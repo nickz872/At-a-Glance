@@ -1,5 +1,5 @@
 # At-a-Glance
-Web application to stablish priorities for people with lots of problems to solve. 
+Web application to establish priorities for people with lots of problems to solve.
 
 ## Connected pilot
 
@@ -12,23 +12,27 @@ Mobile-first HTML/CSS/JavaScript interface with Supabase magic-link sign-in, fiv
 
 ## Deployment checklist
 
-1. Serve the frontend over HTTPS and authorize its exact redirect URL in Supabase Auth.
-2. Test magic-link sign-in and signed-in dashboard retrieval.
-3. In Supabase Edge Function secrets, configure `AI_GATEWAY_API_KEY` and `AI_GATEWAY_MODEL=openai/gpt-4.1-mini`. Keep `GLANCE_AI_ENABLED=false` and `GLANCE_GATEWAY_ENABLED=false` until free-credit eligibility, billing controls, and live synthetic-data tests are approved. The Gateway request uses OpenAI-only routing and requests zero data retention; verify these controls in a live test before submitting personal data. Never put privileged keys in browser files or Git. The frontend uses a Supabase publishable key only.
-4. Test AI replies, priority persistence, retries, quota and user isolation. Pilot limits: 10 calls per user per UTC day, 30 across the app.
-5. Complete Stripe sandbox catalog, checkout, portal and verified subscription reconciliation before enabling payments. Stripe runtime integration is not part of this pilot commit.
-6. Connect this repository to Vercel and verify the Git-based preview before promotion.
+1. Use https://at-a-glance-gamma.vercel.app/ for the pilot. Confirm the Supabase Site URL and allowlist include the correct callback. Use an explicitly allowed preview URL for QA.
+2. Request and open a magic link in the same browser profile (PKCE). Check reload, sign-out, sign-in and dashboard persistence with synthetic data. Verify a second account cannot see the first account’s data.
+3. Run the offline checks below and deploy glance-chat separately to a test environment. Merging the frontend does not deploy Supabase functions.
+4. Verify quota, duplicate requests, privacy settings and cross-account isolation before inviting testers. Keep billing disabled.
 
-Status: development pilot, not production-ready. No live billing. AI remains gated by server-side configuration. No personal conversation records or secret credentials belong in this repository.
+## Free-only pilot
 
-## Optional OpenRouter provider (free pilot)
+This version has no Gateway route. Keep GLANCE_AI_ENABLED=false, GLANCE_OPENROUTER_ENABLED=false and GLANCE_GATEWAY_ENABLED=false during setup. Set GLANCE_AI_PROVIDER=openrouter and configure OPENROUTER_API_KEY privately in Supabase Edge Function secrets. Set OPENROUTER_MODEL to a specific approved :free model supporting JSON, zero pricing, no collection and zero retention. Verify availability before use. The previous free model may no longer be listed. Automatic routing is disabled in the pilot.
 
-The default remains Vercel AI Gateway. To select OpenRouter, create a key at https://openrouter.ai/keys and add these names in Supabase Edge Function secrets: `OPENROUTER_API_KEY` (private value), `OPENROUTER_MODEL=openai/gpt-oss-20b:free`, `GLANCE_AI_PROVIDER=openrouter`, `GLANCE_OPENROUTER_ENABLED=false`, `GLANCE_AI_ENABLED=false`. Enable both gates only after testing with synthetic information and approving privacy settings. The function uses OpenAI SDK pointed at OpenRouter and requires free-only model slugs, zero maximum provider prices, JSON support, no provider data collection and ZDR; lack of an eligible endpoint returns an error, never falls back to a paid model. Existing quota and atomic commit remain unchanged. To restore Gateway set `GLANCE_AI_PROVIDER=vercel` and use its own activation gate.
+Run with Deno 2.9.9 after caching dependencies:
 
-Local smoke test (requires Deno and a securely populated OPENROUTER_API_KEY environment variable):
+```sh
+deno cache supabase/tests/openrouter_test.ts
+deno test --cached-only supabase/tests
+deno check --cached-only supabase/functions/*/index.ts scripts/openrouter-smoke.ts
+```
+
+Only after authorization, with the key and model supplied securely, test synthetic data:
 
 ```sh
 deno run --allow-env=OPENROUTER_API_KEY,OPENROUTER_MODEL --allow-net=openrouter.ai scripts/openrouter-smoke.ts
 ```
 
-Mocked SDK tests: `deno test --allow-env supabase/tests/openrouter_test.ts`. No real key or network requests are needed for mocked tests. Free inference is rate limited; strict privacy routing may eliminate all free endpoints. Keep keys out of source and logs.
+Enable both AI and OpenRouter flags only after approval and successful testing. Limits are 10 calls per user and 30 overall per UTC day. Disable GLANCE_AI_ENABLED to pause requests. Never put credentials or personal conversations in Git or browser files.
