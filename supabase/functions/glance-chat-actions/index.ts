@@ -1,7 +1,6 @@
 import { rankActions, planBoard } from "./priorities.mjs";
-import { pilotKey } from "./vault.ts";
-import { boundedContext, generate, PilotError } from "./gateway.ts";
-
+import { pilotConfig, openRouterChat, RouterError } from "../_shared/openrouter.ts";
+import { boundedContext } from "./context.ts";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"};
 const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,"Content-Type":"application/json"}});
 const env=(k:string)=>Deno.env.get(k);
@@ -32,17 +31,19 @@ Deno.serve(async(req)=>{
  }
  const cached = await replay();
  if(cached) return cached;
- const key=await pilotKey();
- if(!key)return json({error:"Pilot AI is disabled or unavailable. Your priorities have not changed."},503);
+ const config=pilotConfig(env);
+ if(!config)return json({error:"Pilot AI is disabled or unavailable. Your priorities have not changed."},503);
 
- const [profiles,allMatters,history,board]=await Promise.all([
- read("glance_profiles","select=dashboard_revision,timezone"),
+ const profiles=await read("glance_profiles","select=dashboard_revision,timezone");
+ const [allMatters,history,board]=await Promise.all([
  read("glance_matters","select=id,title,context,next_action,status,due_at,resume_at,is_urgent,urgency_reason,user_pinned&order=user_pinned.desc,updated_at.desc&limit=80"),
  read("glance_interactions","select=prompt,reply&order=dashboard_revision.desc&limit=8"),
  read("glance_dashboard","select=position,matter_id,display_text&order=position.asc")
  ]);
  const revision=profiles[0]?.dashboard_revision??0;
- const quota=await rpc("glance_reserve_ai_request",{p_user_id:u.id,p_request_id:id});
+ const after=await read("glance_profiles","select=dashboard_revision");
+ if((after[0]?.dashboard_revision??0)!==revision)return json({error:"Your dashboard changed. Please retry."},409);
+ const quota=await rpc("glance_reserve_pilot_request",{p_user_id:u.id,p_request_id:id});
  if(!quota.ok)throw Error("Quota unavailable");
  const reservation=await quota.json();
  if(reservation==="duplicate"){
@@ -57,13 +58,8 @@ Deno.serve(async(req)=>{
  const context=boundedContext(system,{prompt,matters:candidates,history:history.reverse(),timezone:profiles[0]?.timezone??"UTC",now:new Date().toISOString()});
  const matters=context.matters as typeof allMatters;
  let content:string;
- try {content=await generate(key,system,JSON.stringify(context));}
- catch(e){
-   const reason=e instanceof PilotError?e.code:"transport";
-   console.warn("glance_gateway_"+reason);
-   const status=e instanceof PilotError?e.status:503;
-   return json({error:"AI is unavailable. Your priorities have not changed."},status);
- }
+ try {content=await openRouterChat(config.key,config.model,system,JSON.stringify(context));}
+ catch(e){if(e instanceof RouterError)return json({error:e.message},e.status);throw e;}
  let out;try{out=JSON.parse(content)}catch{return json({error:"AI response could not be validated"},502)}
  const plan=planBoard(out,board);
  if(!out||!validText(out.reply,2000)||!out.reply.trim()||!plan)return json({error:"AI response could not be validated"},502);

@@ -46,7 +46,7 @@ async function openArticle(d,trigger){
   let data=articleCache.get(cacheKey);
   if(!data){
     let pending=articlePending.get(cacheKey);
-    if(!pending){pending=invoke("glance-article",{matter_id:m.id,position:d.position}).then(value=>{if(accountEpoch===epoch){articleCache.set(cacheKey,value);if(articleCache.size>20)articleCache.delete(articleCache.keys().next().value)}return value}).finally(()=>articlePending.delete(cacheKey));articlePending.set(cacheKey,pending)}
+    if(!pending){pending=invoke("glance-article",{matter_id:m.id,position:d.position}).then(value=>{if(accountEpoch===epoch){articleCache.set(cacheKey,value);if(articleCache.size>20)articleCache.delete(articleCache.keys().next().value)}return value}).finally(()=>{if(accountEpoch===epoch)articlePending.delete(cacheKey)});articlePending.set(cacheKey,pending)}
     data=await pending;
   }
   if(active())renderArticle({...data,role:role.name,urgent:d.priority===true});
@@ -86,20 +86,31 @@ function tile(d,i,preview=false){
 }
 function msg(role,text){const p=document.createElement("p");p.className="msg "+role;p.textContent=text;$("#chatLog").append(p);$("#chatLog").scrollTop=$("#chatLog").scrollHeight}
 function render(){ $("#board").replaceChildren(...Array.from({length:5},(_,i)=>tile(displayAt(state.displays,i),i)));$("#chatLog").replaceChildren();if(!state.interactions.length)msg("assistant",welcome);for(const x of state.interactions){msg("user",x.prompt);msg("assistant",x.reply)}$("#accountEmail").textContent=session?.user?.email||"Your account";$("#matterCount").textContent=state.matters.length;$("#boardState").textContent="01–05 · Advice method";const ml=$("#matterList");ml.replaceChildren();for(const m of state.matters){const b=document.createElement("button"),a=document.createElement("span"),s=document.createElement("small");b.className="matter-link";a.textContent=m.title;s.textContent=m.status;b.append(a,s);b.onclick=()=>modal(m.title,m.next_action||"No next action recorded.");ml.append(b)}if(!state.matters.length)ml.textContent="No matters yet.";$("#account .panel .tag").textContent=state.subscription.status==="none"?"Pilot access":state.subscription.status;}
-async function invoke(name,body={}){const current=await client.auth.getSession();const token=current.data.session?.access_token;if(!token)throw Error("Sign in again to continue.");const res=await fetch(URL_BASE+"/functions/v1/"+name,{method:"POST",headers:{Authorization:"Bearer "+token,apikey:PUBLIC_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||"Service unavailable. Please retry.");return data}
+async function invoke(name,body={}){const owner=session?.user?.id,version=epoch;const current=await client.auth.getSession();if(!owner||epoch!==version||owner!==current.data.session?.user?.id)throw Error("Your session changed. Try again.");const token=current.data.session?.access_token;if(!token)throw Error("Sign in again to continue.");const res=await fetch(URL_BASE+"/functions/v1/"+name,{method:"POST",headers:{Authorization:"Bearer "+token,apikey:PUBLIC_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));if(!res.ok)throw Object.assign(Error(data.error||"Service unavailable. Please retry."),{status:res.status});return data}
 async function load(){const e=epoch;try{const data=await invoke("glance-context");if(e!==epoch)return;state=data;render();$("#chatState").textContent="Priorities up to date"}catch(err){if(e===epoch){$("#chatState").textContent="Unable to sync";modal("Unable to load your dashboard",err.message)}}}
-async function signed(s){if(!s){closeArticle();articleCache.clear();articlePending.clear();epoch++;session=null;state=empty();retry=null;busy=false;$("#prompt").value="";render();screen("login");return}if(session?.user.id===s.user.id){session=s;return}closeArticle();articleCache.clear();articlePending.clear();epoch++;session=s;state=empty();retry=null;busy=false;$("#prompt").value="";$("#send").disabled=true;render();screen("app");await load()}
+async function signed(s){
+ if(s&&session?.user.id===s.user.id){session=s;return}
+ closeArticle();
+ if($("#modal").open)$("#modal").close();
+ $("#modalContent").replaceChildren();
+ articleCache.clear();articlePending.clear();epoch++;session=s||null;state=empty();retry=null;busy=false;
+ $("#prompt").value="";$("#send").disabled=true;$("#chatState").textContent="";
+ if(!s){$("#sentEmail").textContent="";$("#email").value=""}
+ render();screen(s?"app":"login");
+ if(s)await load();
+}
 $("#preview").replaceChildren(...sampleGuides.map((sample,i)=>{const el=tile({text:sample.label,priority:sample.priority,matter_id:"sample-"+i},i);el.onclick=()=>openSample(i,el);el.setAttribute("aria-label",adviceRoles[i].name+". "+sample.label+". Read sample guide");return el}));
 $("#closeModal").onclick=()=>$("#modal").close();$$("[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));$("#backLogin").onclick=()=>screen("login");
-$("#loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return modal("Connection unavailable","Reload and try again.");if(accessBusy)return;accessBusy=true;const controls=[...$("[data-provider]"),$("#emailAccess")];controls.forEach(b=>b.disabled=true);try{const email=$("#email").value.trim();const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+"/"}});if(error)throw error;$("#sentEmail").textContent=email;screen("sent")}catch(err){modal("Could not send magical link","Check your email address and try again. If the problem continues, email access may need configuration.")}finally{accessBusy=false;controls.forEach(b=>b.disabled=false)}};
+const providerButtons=$$("[data-provider]");
+$("#loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return modal("Connection unavailable","Reload and try again.");if(accessBusy)return;accessBusy=true;const controls=[...providerButtons,$("#emailAccess")];controls.forEach(b=>b.disabled=true);try{const email=$("#email").value.trim();const {error}=await client.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+"/"}});if(error)throw error;$("#sentEmail").textContent=email;screen("sent")}catch(err){modal("Could not send magical link","Check your email address and try again. If the problem continues, email access may need configuration.")}finally{accessBusy=false;controls.forEach(b=>b.disabled=false)}};
 // OAuth is initiated only for supported providers; Supabase handles PKCE and callback validation.
 let accessBusy=false;
-for(const button of $("[data-provider]")){
+for(const button of providerButtons){
  button.onclick=async()=>{
   const provider=button.dataset.provider;
   if(!["google","github"].includes(provider)||accessBusy)return;
   if(!client)return modal("Connection unavailable","Reload and try again.");
-  accessBusy=true;const controls=[...$("[data-provider]"),$("#emailAccess")];controls.forEach(b=>b.disabled=true);
+  accessBusy=true;const controls=[...providerButtons,$("#emailAccess")];controls.forEach(b=>b.disabled=true);
   try{
    const {data,error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:location.origin+"/"}});
    if(error||!data?.url)throw Error("OAuth unavailable");
@@ -111,6 +122,6 @@ for(const button of $("[data-provider]")){
 $("#chatgptAccess").onclick=()=>modal("ChatGPT access","Coming soon. This requires an approved OpenAI sign-in integration; no credentials are collected here.");
 // Magical Code deliberately has no authentication handler yet.
 $("#prompt").oninput=()=>$("#send").disabled=busy||!$("#prompt").value.trim();
-$("#compose").onsubmit=async e=>{e.preventDefault();const prompt=$("#prompt").value.trim();if(!prompt||busy||!session)return;const currentEpoch=epoch;busy=true;$("#send").disabled=true;$("#chatState").textContent="Thinking…";if(!retry||retry.prompt!==prompt)retry={prompt,client_request_id:crypto.randomUUID()};try{const result=await invoke("glance-chat-actions",retry);if(currentEpoch!==epoch)return;retry=null;$("#prompt").value="";await load();if(currentEpoch!==epoch)return;if(state.revision<result.revision){state.displays=result.displays;state.revision=result.revision;state.interactions.push({prompt,reply:result.reply});render()}}catch(err){if(currentEpoch===epoch){$("#chatState").textContent="Not saved";modal("Unable to send",err.message)}}finally{if(currentEpoch===epoch){busy=false;$("#send").disabled=!$("#prompt").value.trim()}}};
+$("#compose").onsubmit=async e=>{e.preventDefault();const prompt=$("#prompt").value.trim();if(!prompt||busy||!session)return;const currentEpoch=epoch;busy=true;$("#send").disabled=true;$("#chatState").textContent="Thinking…";if(!retry||retry.prompt!==prompt)retry={prompt,client_request_id:crypto.randomUUID()};try{const result=await invoke("glance-chat-actions",retry);if(currentEpoch!==epoch)return;retry=null;$("#prompt").value="";await load();if(currentEpoch!==epoch)return;if(state.revision<result.revision){state.displays=result.displays;state.revision=result.revision;state.interactions.push({prompt,reply:result.reply});render()}}catch(err){if(currentEpoch===epoch){if(err.status===409){retry=null;await load();if(currentEpoch!==epoch)return}$("#chatState").textContent="Not saved";modal("Unable to send",err.message)}}finally{if(currentEpoch===epoch){busy=false;$("#send").disabled=!$("#prompt").value.trim()}}};
 $("#signout").onclick=async()=>{if(busy)return;try{const {error}=await client.auth.signOut();if(error)throw error;await signed(null)}catch(err){modal("Unable to sign out",err.message)}};
 (async()=>{try{if(!window.supabase)throw Error("Authentication library failed to load.");client=window.supabase.createClient(URL_BASE,PUBLIC_KEY,{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const {data,error}=await client.auth.getSession();if(error)throw error;await signed(data.session);client.auth.onAuthStateChange((event,s)=>{setTimeout(()=>signed(s),0)})}catch(err){modal("Connection unavailable",err.message)}})();
