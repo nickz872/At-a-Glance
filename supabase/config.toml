@@ -5,3 +5,9 @@ verify_jwt = true
 
 [functions.glance-chat]
 verify_jwt = true
+
+[functions.glance-article]
+verify_jwt = true
+
+[functions.glance-chat-actions]
+verify_jwt = true
